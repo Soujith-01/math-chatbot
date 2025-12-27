@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Account Settings - AI Chatbot</title>
+    <link rel="stylesheet" href="/static/login.css">
+</head>
+<body>
+    <div class="login-container">
+        <h1>AI Chatbot</h1>
+        <h2>Account Settings</h2>
+        <div class="account-info">
+            <p><strong>User ID:</strong> {{ session.username }}</p>
+            <p><strong>Login Method:</strong> {% if session.login_method == 'google' %}Google{% else %}Standard{% endif %}</p>
+        </div>
+        {% if session.login_method != 'google' %}
+        <h3>Change Password</h3>
+        {% if error %}
+        <p class="error">{{ error }}</p>
+        {% endif %}
+        {% if success %}
+        <p class="success">{{ success }}</p>
+        {% endif %}
+        <form method="post">
+            <input type="password" name="current_password" placeholder="Current Password" required>
+            <input type="password" name="new_password" placeholder="New Password" required>
+            <input type="password" name="confirm_password" placeholder="Confirm New Password" required>
+            <button type="submit">Update Password</button>
+        </form>
+        {% else %}
+        <p class="info">Password change is not available for Google accounts.</p>
+        {% endif %}
+        <p><a href="/">Back to Chat</a></p>
+    </div>
+</body>
+</html>

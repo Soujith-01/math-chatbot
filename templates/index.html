@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Math Assistant Chatbot</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div id="sidebar">
+        <div id="sidebar-header">
+            <button id="sidebar-toggle" onclick="toggleSidebar()">☰</button>
+            <h3>Chat History</h3>
+            <div class="sidebar-buttons">
+                <button id="new-chat-btn" onclick="newChat()">New Chat</button>
+                <button id="delete-all-btn" onclick="deleteAllHistory()">Delete All</button>
+            </div>
+        </div>
+        <div id="history-list"></div>
+    </div>
+
+    <div class="resize-handle" id="resize-handle"></div>
+
+    <div id="main">
+        <header>
+            <button id="new-chat-header-btn" onclick="newChat()" title="New Chat">+</button>
+            <h1>AI Chatbot</h1>
+            <span class="settings-icon" onclick="openSettings()" title="Settings">⚙️</span>
+            <div class="user-container">
+                <span class="user-icon" onclick="toggleUserMenu()">👤</span>
+                <div class="dropdown" id="user-dropdown">
+                    <div class="user-info">
+                        <strong>{{ session.username }}</strong><br>
+                        <small>{{ session.username }}</small><br>
+                        <small>Login: {% if session.login_method %}Google{% else %}Standard{% endif %}</small>
+                    </div>
+                    <hr>
+                    <div onclick="logout()">Logout</div>
+                </div>
+            </div>
+        </header>
+
+        <div id="chat"></div>
+
+        <div id="input-container">
+            <input id="msg" placeholder="Ask anything">
+            <button id="mic-btn" onclick="toggleMic()">🎤</button>
+            <button onclick="send()">Send</button>
+        </div>
+    </div>
+
+    <script>
+let recognition;
+let isListening = false;
+const micBtn = document.getElementById("mic-btn");
+
+function toggleMic() {
+    if (!microphoneEnabled) {
+        alert("Microphone is disabled. Enable it from the menu.");
+        return;
+    }
+
+    if (!('webkitSpeechRecognition' in window)) {
+        alert("Voice recognition is not supported in this browser. Please use Google Chrome.");
+        return;
+    }
+
+    if (isListening) {
+        recognition.stop();
+        isListening = false;
+        micBtn.textContent = '🎤';
+    } else {
+        startVoice();
+    }
+}
+
+function startVoice() {
+    recognition = new webkitSpeechRecognition();
+    recognition.lang = "en-US";
+    recognition.continuous = false;
+    recognition.interimResults = false;
+
+    recognition.onstart = function() {
+        isListening = true;
+        micBtn.textContent = '🎤 Listening...';
+    };
+
+    recognition.onresult = function(event) {
+        document.getElementById("msg").value = event.results[0][0].transcript;
+        isListening = false;
+        micBtn.textContent = '🎤';
+    };
+
+    recognition.onerror = function(event) {
+        console.error('Speech recognition error:', event.error);
+        isListening = false;
+        micBtn.textContent = '🎤';
+        alert('Voice recognition error: ' + event.error);
+    };
+
+    recognition.onend = function() {
+        isListening = false;
+        micBtn.textContent = '🎤';
+    };
+
+    recognition.start();
+}
+
+function send() {
+    let msg = document.getElementById("msg").value;
+    if (msg.trim() === "") return;
+
+    // Add user message
+    document.getElementById("chat").innerHTML +=
+        `<div class="message user">${msg}</div>`;
+
+    // Clear input
+    document.getElementById("msg").value = "";
+
+    // Scroll to bottom
+    scrollToBottom();
+
+    // Save to current conversation
+    if (!currentConversationId) {
+        currentConversationId = Date.now().toString();
+        conversations.push({
+            id: currentConversationId,
+            title: msg.substring(0, 50) + (msg.length > 50 ? '...' : ''),
+            messages: []
+        });
+    }
+    conversations.find(c => c.id === currentConversationId).messages.push({role: 'user', content: msg});
+    saveConversations();
+
+    fetch("/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: msg })
+    })
+    .then(res => res.json())
+    .then(data => {
+        // Add bot message
+        document.getElementById("chat").innerHTML +=
+            `<div class="message bot">${data.reply}</div>`;
+        scrollToBottom();
+
+        // Save bot response
+        conversations.find(c => c.id === currentConversationId).messages.push({role: 'bot', content: data.reply});
+        saveConversations();
+        updateHistoryList();
+    });
+}
+
+function scrollToBottom() {
+    const chat = document.getElementById("chat");
+    chat.scrollTop = chat.scrollHeight;
+}
+
+// Add event listener for Enter key
+document.getElementById("msg").addEventListener("keydown", function(event) {
+    if (event.key === "Enter") {
+        send();
+    }
+});
+
+let microphoneEnabled = true;
+
+function toggleMenu() {
+    const dropdown = document.getElementById("dropdown");
+    dropdown.style.display = dropdown.style.display === "block" ? "none" : "block";
+}
+
+function toggleUserMenu() {
+    const dropdown = document.getElementById("user-dropdown");
+    dropdown.style.display = dropdown.style.display === "block" ? "none" : "block";
+}
+
+function viewProfile() {
+    alert("View Profile: Feature coming soon!");
+    toggleUserMenu();
+}
+
+function accountSettings() {
+    window.location.href = '/account_settings';
+    toggleUserMenu();
+}
+
+function newChat() {
+    document.getElementById("chat").innerHTML = "";
+    currentConversationId = null;
+    updateHistoryList();
+    toggleMenu();
+}
+
+function clearChat() {
+    document.getElementById("chat").innerHTML = "";
+    toggleMenu();
+}
+
+function toggleMicrophone() {
+    microphoneEnabled = !microphoneEnabled;
+    localStorage.setItem('microphoneEnabled', microphoneEnabled);
+    alert(microphoneEnabled ? "Microphone enabled" : "Microphone disabled");
+    toggleMenu();
+}
+
+function openSettings() {
+    window.location.href = '/settings';
+}
+
+function openAbout() {
+    alert("AI Chatbot v1.0\nA friendly, general-purpose AI assistant\nBuilt with Flask and OpenAI");
+    toggleMenu();
+}
+
+function toggleTheme() {
+    const body = document.body;
+    body.classList.toggle('dark');
+    const theme = body.classList.contains('dark') ? 'dark' : 'light';
+    localStorage.setItem('theme', theme);
+    toggleMenu();
+}
+
+function logout() {
+    window.location.href = '/logout';
+}
+
+// Load theme and history on page load
+document.addEventListener('DOMContentLoaded', function() {
+    const savedTheme = localStorage.getItem('theme');
+    if (savedTheme === 'dark') {
+        document.body.classList.add('dark');
+    }
+    const savedWidth = localStorage.getItem('sidebarWidth');
+    if (savedWidth) {
+        document.getElementById('sidebar').style.width = savedWidth;
+    }
+    loadChatHistory();
+
+    // Load microphone setting
+    microphoneEnabled = localStorage.getItem('microphoneEnabled') !== 'false';
+});
+
+// Chat history functionality
+let currentConversationId = null;
+let conversations = [];
+
+function saveConversations() {
+    fetch('/save_conversation', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ conversations })
+    });
+}
+
+function loadChatHistory() {
+    fetch('/history')
+    .then(res => res.json())
+    .then(data => {
+        conversations = data;
+        updateHistoryList();
+        // Load the last conversation if exists
+        if (conversations.length > 0) {
+            loadConversation(conversations[conversations.length - 1].id);
+        }
+    });
+}
+
+function updateHistoryList() {
+    const historyList = document.getElementById('history-list');
+    historyList.innerHTML = '';
+    conversations.forEach(conv => {
+        const item = document.createElement('div');
+        item.className = 'history-item' + (conv.id === currentConversationId ? ' active' : '');
+        
+        const title = document.createElement('span');
+        title.textContent = conv.title;
+        title.onclick = () => loadConversation(conv.id);
+        title.style.cursor = 'pointer';
+        title.style.flex = '1';
+        
+        const menuBtn = document.createElement('span');
+        menuBtn.textContent = '⋮';
+        menuBtn.className = 'menu-btn';
+        menuBtn.onclick = (e) => {
+            e.stopPropagation();
+            showHistoryMenu(e, conv.id);
+        };
+        
+        item.appendChild(title);
+        item.appendChild(menuBtn);
+        item.style.display = 'flex';
+        item.style.justifyContent = 'space-between';
+        item.style.alignItems = 'center';
+        
+        historyList.appendChild(item);
+    });
+}
+
+function deleteConversation() {
+    if (!currentMenuConvId) return;
+    if (confirm('Are you sure you want to delete this conversation?')) {
+        conversations = conversations.filter(conv => conv.id !== currentMenuConvId);
+        if (currentConversationId === currentMenuConvId) {
+            currentConversationId = null;
+            document.getElementById("chat").innerHTML = '';
+        }
+        saveConversations();
+        updateHistoryList();
+    }
+    hideHistoryMenu();
+}
+
+function deleteAllHistory() {
+    if (confirm('Are you sure you want to delete all chat history? This action cannot be undone.')) {
+        conversations = [];
+        currentConversationId = null;
+        document.getElementById("chat").innerHTML = '';
+        saveConversations();
+        updateHistoryList();
+    }
+}
+
+function loadConversation(id) {
+    const conv = conversations.find(c => c.id === id);
+    if (!conv) return;
+
+    currentConversationId = id;
+    document.getElementById("chat").innerHTML = '';
+    conv.messages.forEach(msg => {
+        const className = msg.role === 'user' ? 'user' : 'bot';
+        document.getElementById("chat").innerHTML +=
+            `<div class="message ${className}">${msg.content}</div>`;
+    });
+    scrollToBottom();
+    updateHistoryList();
+}
+
+function toggleSidebar() {
+    const sidebar = document.getElementById('sidebar');
+    const isCollapsed = sidebar.classList.contains('collapsed');
+    sidebar.classList.toggle('collapsed');
+    if (sidebar.classList.contains('collapsed')) {
+        // Collapsing, save current width if not collapsed
+        if (!isCollapsed) {
+            localStorage.setItem('sidebarWidth', sidebar.style.width || '250px');
+        }
+    } else {
+        // Expanding, restore width
+        const savedWidth = localStorage.getItem('sidebarWidth') || '250px';
+        sidebar.style.width = savedWidth;
+    }
+}
+
+// Sidebar resizing
+let isResizing = false;
+let startX, startWidth;
+
+const handle = document.getElementById('resize-handle');
+handle.addEventListener('mousedown', startResize);
+
+function startResize(e) {
+    isResizing = true;
+    startX = e.clientX;
+    startWidth = parseInt(document.defaultView.getComputedStyle(document.getElementById('sidebar')).width, 10);
+    document.addEventListener('mousemove', resize);
+    document.addEventListener('mouseup', stopResize);
+}
+
+function resize(e) {
+    if (!isResizing) return;
+    const newWidth = startWidth + (e.clientX - startX);
+    const minWidth = 200;
+    const maxWidth = 500;
+    if (newWidth >= minWidth && newWidth <= maxWidth) {
+        document.getElementById('sidebar').style.width = newWidth + 'px';
+    }
+}
+
+function stopResize() {
+    isResizing = false;
+    localStorage.setItem('sidebarWidth', document.getElementById('sidebar').style.width);
+    document.removeEventListener('mousemove', resize);
+    document.removeEventListener('mouseup', stopResize);
+}
+
+let currentMenuConvId = null;
+
+function showHistoryMenu(e, id) {
+    const dropdown = document.getElementById('history-dropdown');
+    dropdown.style.display = 'block';
+    dropdown.style.left = e.pageX + 'px';
+    dropdown.style.top = e.pageY + 'px';
+    currentMenuConvId = id;
+}
+
+function renameConversation() {
+    if (!currentMenuConvId) return;
+    const conv = conversations.find(c => c.id === currentMenuConvId);
+    if (!conv) return;
+    const newTitle = prompt('Enter new title:', conv.title);
+    if (newTitle && newTitle.trim()) {
+        conv.title = newTitle.trim();
+        saveConversations();
+        updateHistoryList();
+    }
+    hideHistoryMenu();
+}
+
+function addPeople() {
+    alert('Add people via group link: Feature not available in single-user mode');
+    hideHistoryMenu();
+}
+
+function leaveConversation() {
+    alert('Leave conversation: Feature not available in single-user mode');
+    hideHistoryMenu();
+}
+
+function hideHistoryMenu() {
+    document.getElementById('history-dropdown').style.display = 'none';
+    currentMenuConvId = null;
+}
+
+// Close dropdown when clicking outside
+document.addEventListener("click", function(event) {
+    const menu = document.querySelector(".menu-container");
+    if (!menu.contains(event.target)) {
+        document.getElementById("dropdown").style.display = "none";
+    }
+    const historyDropdown = document.getElementById("history-dropdown");
+    if (!historyDropdown.contains(event.target) && !event.target.classList.contains('menu-btn')) {
+        hideHistoryMenu();
+    }
+});
+</script>
+</body>
+</html>
